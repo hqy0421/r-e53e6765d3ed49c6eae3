@@ -27,6 +27,7 @@ export function createWorkspace(root, sample, storage) {
 
   function switchGroup(id, {silent = false, keyboard = false} = {}) {
     if (!session.selectGroup(id)) return false;
+    lab.viewChanged();
     repaint();
     inspector.groupDetail();
     if (!silent) {
@@ -110,12 +111,14 @@ export function createWorkspace(root, sample, storage) {
 
   function setFilter(value) {
     if (!session.setPreference('filter', value)) return;
+    lab.viewChanged();
     repaint();
     notice.tell('当前显示 ' + session.viewEntries.length + ' 条');
   }
 
   function fieldMode(value) {
     if (!session.setPreference('fieldMode', value)) return;
+    lab.viewChanged();
     sheet.applyAppearance(session);
     handoff.refresh();
     notice.tell('已切换校核字段');
@@ -123,6 +126,7 @@ export function createWorkspace(root, sample, storage) {
 
   function changeLayout(value) {
     if (!session.setPreference('layout', value)) return;
+    lab.viewChanged();
     sheet.applyAppearance(session);
     handoff.refresh();
     notice.tell('校样已重新排版');
@@ -131,12 +135,14 @@ export function createWorkspace(root, sample, storage) {
 
   function toggleReference() {
     session.reference = !session.reference;
+    lab.viewChanged();
     repaint({keepScroll: true});
     notice.tell(session.reference ? '已并看原文对照' : '已退出原文对照');
   }
 
   function toggleDetails() {
     session.collapsed = !session.collapsed;
+    lab.viewChanged();
     sheet.applyAppearance(session);
     notice.tell(session.collapsed ? '已收起校勘细节' : '已展开校勘细节');
   }
@@ -183,7 +189,14 @@ export function createWorkspace(root, sample, storage) {
   });
   const resetPrompt = createResetPrompt(reset);
   const header = createHeader(session, {layout: changeLayout, lab: toggleLab, reset: resetPrompt.show});
-  const lab = createLab({session, sheet, switchGroup, notice, activity: inspector.activity});
+  const lab = createLab({
+    session,
+    sheet,
+    switchGroup,
+    notice,
+    activity: inspector.activity,
+    onTrailChange: () => handoff.refresh()
+  });
   const handoff = createHandoff({
     session,
     notice,

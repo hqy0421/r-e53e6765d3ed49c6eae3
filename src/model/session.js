@@ -20,7 +20,8 @@ export class ReviewSession {
     this.revision = 0;
     this.overrides = new Map();
     this.placement = null;
-    this.lastTrail = [];
+    this.lastTrail = null;
+    this.importedTrail = null;
     this.resourceReceipt = null;
     this.restoreLocal();
   }
@@ -160,7 +161,8 @@ export class ReviewSession {
     this.collapsed = false;
     this.revision = 0;
     this.placement = null;
-    this.lastTrail = [];
+    this.lastTrail = null;
+    this.importedTrail = null;
     this.resourceReceipt = null;
     this.saveLocal();
   }

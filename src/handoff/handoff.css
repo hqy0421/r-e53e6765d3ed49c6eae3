@@ -87,6 +87,42 @@
     font-size: .8rem;
   }
 
+  .handoff-trail {
+    margin-top: 10px;
+    padding: 8px 9px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #f7faf8;
+    font-size: .79rem;
+  }
+
+  .handoff-trail .trail-summary {
+    color: var(--teal);
+    font-weight: 700;
+  }
+
+  .handoff-trail .trail-facts {
+    display: grid;
+    gap: 3px;
+    margin: 6px 0 8px;
+    padding-left: 18px;
+    color: var(--muted);
+  }
+
+  .handoff-trail .trail-interruption {
+    color: var(--warning);
+    font-weight: 650;
+  }
+
+  .handoff-trail[data-handoff-trail="interrupted"] {
+    border-color: #e2c7ae;
+    background: #fdf7f1;
+  }
+
+  .handoff-trail .data-table {
+    font-variant-numeric: tabular-nums;
+  }
+
   .handoff-resources {
     padding-top: 8px;
     font-size: .79rem;

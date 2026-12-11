@@ -1,4 +1,6 @@
+import {FIELD_LABELS} from '../model/schema.js';
 import {byteLabel, element, table, timeLabel} from '../ui/dom.js';
+import {describeTrail, reasonLabel, stationStateLabel, summarizeTrail} from '../lab/trail.js';
 
 function summarizeRecords(records) {
   let annotations = 0;
@@ -43,7 +45,57 @@ function resourceReview(receipt) {
   );
 }
 
-export function reviewHandoff(records, pages, receipt) {
+export function trailRows(trail) {
+  return trail.stations.map(station => [
+    station.index,
+    station.entryId,
+    stationStateLabel(station.state),
+    station.state === 'landed' ? station.caption ?? station.field : '—',
+    station.durationMs == null ? '—' : timeLabel(station.durationMs),
+    station.reason ? reasonLabel(station.reason) : '—'
+  ]);
+}
+
+export function trailReview(trail) {
+  if (!trail) {
+    return element('div', {class: 'handoff-trail', dataset: {handoffTrail: 'empty'}},
+      element('p', {class: 'muted'}, '交接包未附焦点试走轨迹。')
+    );
+  }
+  const summary = summarizeTrail(trail);
+  const interrupted = summary.interruptedStation;
+  const facts = [
+    element('li', {}, '来源 ' + (trail.groupLabel ?? trail.groupId ?? '未记录') +
+      ' · 视图 ' + (trail.view || '未记录') +
+      ' · 字段 ' + (FIELD_LABELS[trail.field] ?? trail.field)),
+    element('li', {}, '停在 ' + summary.landed + ' / ' + summary.total +
+      ' 站' + (trail.durationMs == null ? '' : '，全程 ' + timeLabel(trail.durationMs))),
+    summary.unreached.length
+      ? element('li', {}, '未到：' + summary.unreached.map(station =>
+        station.entryId + '（第 ' + station.index + ' 站' + (station.reason ? '，' +
+          reasonLabel(station.reason) : '') + '）').join('；'))
+      : element('li', {}, '所有记录站点均已到达'),
+    summary.skipped
+      ? element('li', {}, '另 ' + summary.skipped + ' 站因中断未尝试')
+      : null,
+    trail.status === 'interrupted'
+      ? element('li', {class: 'trail-interruption'}, '中断于 ' +
+        (interrupted ? '第 ' + interrupted.index + ' 站 ' + interrupted.entryId : '第 ' +
+          summary.interruptedAt + ' 站') + ' · ' + reasonLabel(trail.reason))
+      : null,
+    trail.status === 'running'
+      ? element('li', {class: 'trail-interruption'}, '导出时试走仍在进行，以下为当时进度')
+      : null
+  ].filter(Boolean);
+  return element('div', {class: 'handoff-trail', dataset: {handoffTrail: trail.status}},
+    element('p', {class: 'trail-summary', dataset: {trailSummary: ''}}, describeTrail(trail)),
+    element('ul', {class: 'trail-facts'}, facts),
+    table(['站', '目标', '结果', '实际停靠', '用时', '说明'], trailRows(trail),
+      '逐站停靠复核')
+  );
+}
+
+export function reviewHandoff(records, pages, receipt, trail) {
   const stats = summarizeRecords(records);
   return element('div', {},
     element('ul', {class: 'handoff-check-list'},
@@ -51,6 +103,7 @@ export function reviewHandoff(records, pages, receipt) {
       element('li', {}, stats.changes + ' 条拟改与原值不同，' + stats.annotations + ' 条附校注'),
       element('li', {}, describePagination(records, pages))
     ),
+    trailReview(trail),
     resourceReview(receipt)
   );
 }

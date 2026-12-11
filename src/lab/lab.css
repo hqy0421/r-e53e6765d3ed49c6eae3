@@ -25,6 +25,24 @@
     gap: 7px;
   }
 
+  .walk-status-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #f4f8f5;
+  }
+
+  .walk-state {
+    color: var(--teal);
+    font-size: .83rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
   .budget-form {
     padding: 7px 0 6px;
     border-top: 1px solid var(--line);

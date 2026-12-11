@@ -1,6 +1,7 @@
 import {byteLabel, element, empty, metric, table, timeLabel} from '../ui/dom.js';
 import {groupStats} from './budget.js';
 import {correctPanelDescription} from './geometry.js';
+import {describeTrail, reasonLabel, stationStateLabel} from './trail.js';
 
 function section(title, key) {
   const heading = element('h3', {}, title);
@@ -27,6 +28,17 @@ function offset(neighbor) {
   const x = neighbor.horizontal == null ? '—' : neighbor.horizontal + ' px';
   const y = neighbor.vertical == null ? '—' : neighbor.vertical + ' px';
   return neighbor.entryId + ' · 横 ' + x + ' / 纵 ' + y;
+}
+
+export function walkRows(trail) {
+  return trail.stations.map(station => [
+    station.index,
+    station.entryId,
+    stationStateLabel(station.state),
+    station.state === 'landed' ? station.caption ?? '—' : '—',
+    station.durationMs == null ? '—' : timeLabel(station.durationMs),
+    station.reason ? reasonLabel(station.reason) : '—'
+  ]);
 }
 
 export function createLabReport() {
@@ -98,10 +110,21 @@ export function createLabReport() {
         table(['上一邻格', '下一邻格'], [[offset(result.previous), offset(result.next)]])
       ]);
     },
-    walk(total, landed, duration) {
+    walk(current) {
+      if (!current) {
+        content(trail, [empty('还没有试走。')]);
+        return;
+      }
+      const total = current.total;
       content(trail, [
-        element('p', {}, '尝试 ' + total + ' 处，耗时 ' + timeLabel(duration)),
-        element('p', {}, landed ? '最终停靠 ' + landed.caption : '没有停靠')
+        element('p', {class: 'walk-summary', dataset: {walkSummary: ''}}, describeTrail(current)),
+        element('dl', {class: 'metrics'},
+          metric(current.landedCount + ' / ' + total, '已到达'),
+          metric(current.stations.filter(station => station.state === 'unreached').length, '未到达'),
+          metric(current.stations.filter(station => station.state === 'skipped').length, '未尝试'),
+          metric(current.durationMs == null ? '—' : timeLabel(current.durationMs), '全程')
+        ),
+        table(['站', '目标', '结果', '停靠控件', '用时', '说明'], walkRows(current), current.view)
       ]);
     },
     resources(snapshot, navigation) {

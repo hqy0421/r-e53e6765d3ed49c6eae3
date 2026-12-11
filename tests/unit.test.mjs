@@ -8,6 +8,10 @@ import {evaluateBudget, groupStats, normalizeBudget} from '../src/lab/budget.js'
 import {captureResourceReceipt} from '../src/lab/receipt.js';
 import {applyPacket, createPacket, listRows, readPacket} from '../src/handoff/packet.js';
 import {dividePages} from '../src/handoff/pages.js';
+import {
+  arriveStation, completeTrail, describeTrail, interruptTrail, missStation, readTrail, startTrail,
+  summarizeTrail
+} from '../src/lab/trail.js';
 
 const payload = JSON.parse(await readFile(new URL('../samples/estuary.json', import.meta.url), 'utf8'));
 const sample = readSample(payload);
@@ -96,4 +100,91 @@ test('切组预算接受实测列表并汇总，各资源保留可核查体积',
   assert.equal(receipt.deliveredCount, 1);
   assert.equal(receipt.decodedBytes, 176);
   assert.equal(receipt.entries[1].delivery, '缓存或复用');
+});
+
+test('焦点试走逐站记录停靠，视图变化时交代未到目标', () => {
+  const entries = sample.groups[0].entries.slice(0, 6);
+  const trail = startTrail({
+    groupId: 'salinity',
+    groupLabel: '盐度',
+    view: 'salinity/all/all',
+    entries,
+    field: 'value',
+    startedAt: '2026-12-12T00:00:00.000Z'
+  });
+  assert.equal(trail.total, 6);
+  assert.equal(trail.status, 'running');
+  arriveStation(trail, 1, {caption: 'S01 拟改值', field: 'value', durationMs: 12.34});
+  arriveStation(trail, 2, {caption: 'S02 拟改值', field: 'value', durationMs: 8});
+  assert.match(describeTrail(trail), /试走中 · 已到达 2 \/ 6/);
+
+  interruptTrail(trail, {reason: 'view-changed', endedAt: '2026-12-12T00:00:01.000Z', durationMs: 1000});
+  assert.equal(trail.status, 'interrupted');
+  assert.equal(trail.interruptedAt, 3);
+  assert.equal(trail.stations[2].entryId, 'S03');
+  assert.equal(trail.stations[2].state, 'unreached');
+  assert.equal(trail.stations[2].reason, 'view-changed');
+  assert.equal(trail.stations[3].state, 'skipped');
+  assert.equal(trail.landedCount, 2);
+  const summary = summarizeTrail(trail);
+  assert.deepEqual(summary.unreached.map(station => station.entryId), ['S03']);
+  assert.equal(summary.skipped, 3);
+  assert.match(describeTrail(trail), /试走中断，第 3 站 S03 未到（视图在试走途中变化）/);
+  assert.match(describeTrail(trail), /到达 2 \/ 6/);
+});
+
+test('未命中的目标单独记为未到达，全部走完才算完成', () => {
+  const trail = startTrail({
+    groupId: 'salinity', groupLabel: '盐度', view: 'v', entries: sample.groups[0].entries.slice(0, 2)
+  });
+  arriveStation(trail, 1, {caption: 'S01 拟改值', durationMs: 4});
+  missStation(trail, 2, 'target-missing', 0);
+  completeTrail(trail, {endedAt: '2026-12-12T00:00:02.000Z', durationMs: 20});
+  assert.equal(trail.status, 'completed');
+  const summary = summarizeTrail(trail);
+  assert.equal(summary.landed, 1);
+  assert.deepEqual(summary.unreached.map(station => station.entryId), ['S02']);
+  assert.match(describeTrail(trail), /试走完成，到达 1 \/ 2，未到 S02/);
+});
+
+test('试走中导出时轨迹仍在进行，接收端能看出这一轮未结束', () => {
+  const trail = startTrail({
+    groupId: 'salinity', groupLabel: '盐度', view: '盐度 / 全部状态 / 全部校核字段',
+    entries: sample.groups[0].entries.slice(0, 6), startedAt: 'a'
+  });
+  arriveStation(trail, 1, {caption: 'S01 拟改值', durationMs: 2});
+  const received = readTrail(JSON.parse(JSON.stringify(trail)));
+  assert.equal(received.status, 'running');
+  assert.equal(received.landedCount, 1);
+  assert.equal(received.stations.filter(station => station.state === 'pending').length, 5);
+  assert.match(describeTrail(received), /试走中 · 已到达 1 \/ 6/);
+});
+
+test('交接包携带逐站轨迹，接收端复核仍能看到中断站', () => {
+  const session = new ReviewSession(sample);
+  const entries = session.viewEntries.slice(0, 6);
+  const trail = startTrail({
+    groupId: 'salinity', groupLabel: '盐度', view: 'salinity/all/all', entries, startedAt: 'a'
+  });
+  arriveStation(trail, 1, {caption: 'S01 拟改值', durationMs: 3});
+  interruptTrail(trail, {reason: 'manual', endedAt: 'b', durationMs: 30});
+  session.lastTrail = trail;
+  const packet = createPacket(session, {
+    scope: 'all', evaluation: null, pages: dividePages(listRows(session, 'all'), session.layout)
+  });
+  assert.equal(packet.focusTrail.status, 'interrupted');
+  const parsed = readPacket(JSON.parse(JSON.stringify(packet)), sample);
+  assert.equal(parsed.trail.stations[1].entryId, 'S02');
+  assert.equal(parsed.trail.stations[1].state, 'unreached');
+  assert.equal(parsed.trail.stations[1].reason, 'manual');
+  assert.equal(parsed.trail.landedCount, 1);
+  const receiver = new ReviewSession(sample);
+  applyPacket(receiver, parsed);
+  assert.equal(receiver.importedTrail.status, 'interrupted');
+  assert.equal(receiver.lastTrail, null);
+
+  const legacy = JSON.parse(JSON.stringify(packet));
+  legacy.focusTrail = [{entryId: 'S01'}];
+  assert.equal(readPacket(legacy, sample).trail, null);
+  assert.equal(readTrail(null), null);
 });

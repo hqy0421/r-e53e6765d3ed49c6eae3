@@ -1,5 +1,6 @@
 import {FIELD_LABELS, visibleFields} from '../model/schema.js';
 import {handoffBudget} from '../lab/budget.js';
+import {readTrail} from '../lab/trail.js';
 
 export const FORMAT = 'accessible-focus-cost/proof-handoff@1';
 
@@ -74,7 +75,7 @@ export function createPacket(session, {scope, evaluation, pages}) {
     })),
     pages,
     placement: session.placement,
-    focusTrail: session.lastTrail,
+    focusTrail: session.lastTrail ?? session.importedTrail ?? null,
     resourceReceipt: session.resourceReceipt,
     budget: handoffBudget(evaluation)
   };
@@ -91,7 +92,8 @@ export function readPacket(value, sample) {
   const resume = value.resume?.groupId === group.id && known.has(value.resume?.entryId)
     ? value.resume
     : {groupId: group.id, entryId: group.entries[0].id, field: 'value'};
-  return {group, records, resume, layout: value.settings?.layout};
+  const trail = readTrail(value.focusTrail, {groupId: group.id, groupLabel: group.label});
+  return {group, records, resume, layout: value.settings?.layout, trail};
 }
 
 export function applyPacket(session, parsed) {
@@ -108,5 +110,6 @@ export function applyPacket(session, parsed) {
       session.update(record.id, 'disposition', record.disposition);
     }
   }
+  session.importedTrail = parsed.trail ?? null;
   return parsed.resume;
 }

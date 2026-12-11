@@ -31,7 +31,8 @@ export function createHandoff({session, onImport, notice, activity, getBudget}) 
     );
     pages.replaceChildren(pagesView(index));
     rows.replaceChildren(previewTable(selected));
-    checks.replaceChildren(reviewHandoff(selected, index, session.resourceReceipt));
+    const trail = session.lastTrail ?? session.importedTrail ?? null;
+    checks.replaceChildren(reviewHandoff(selected, index, session.resourceReceipt, trail));
   }
 
   function choose(next) {
